@@ -1,7 +1,7 @@
 import { Context } from 'hono';
 import type { AppEnv, TranslateMode, TranslateRequestBody } from '../types';
 import { fullGraph, prepGraph } from '../graph';
-import { streamGeminiNative, buildRefinePromptNode } from '../graph/nodes';
+import { streamGeminiNative, buildRefinePromptNode, buildSourceTextUserMessage } from '../graph/nodes';
 import type { TranslationStateType } from '../graph/state';
 
 const MAX_TEXT_LENGTH = 5000;
@@ -180,7 +180,7 @@ export async function translateHandler(c: Context<AppEnv>) {
             for await (const chunk of streamGeminiNative(
               c.env.GEMINI_API_KEY,
               systemPrompt,
-              inputText,
+              buildSourceTextUserMessage(inputText),
             )) {
               emit({ type: 'text_delta', text: chunk });
               fullText += chunk;
@@ -200,7 +200,7 @@ export async function translateHandler(c: Context<AppEnv>) {
               {
                 messages: [
                   { role: 'system', content: systemPrompt },
-                  { role: 'user', content: inputText },
+                  { role: 'user', content: buildSourceTextUserMessage(inputText) },
                 ],
                 max_tokens: 4096,
               },
