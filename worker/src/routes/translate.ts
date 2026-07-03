@@ -1,7 +1,12 @@
 import { Context } from 'hono';
 import type { AppEnv, TranslateMode, TranslateRequestBody } from '../types';
 import { fullGraph, prepGraph } from '../graph';
-import { streamGeminiNative, buildRefinePromptNode, buildSourceTextUserMessage } from '../graph/nodes';
+import {
+  streamGeminiNative,
+  buildRefinePromptNode,
+  buildSourceTextUserMessage,
+  sanitizeTranslationOutput,
+} from '../graph/nodes';
 import type { TranslationStateType } from '../graph/state';
 
 const MAX_TEXT_LENGTH = 5000;
@@ -205,7 +210,10 @@ export async function translateHandler(c: Context<AppEnv>) {
                 max_tokens: 4096,
               },
             );
-            const text = (response as { response: string }).response || '';
+            const text = sanitizeTranslationOutput(
+              inputText,
+              (response as { response: string }).response || '',
+            );
             emit({ type: 'text_delta', text });
             return { text, model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' };
           } catch (err: unknown) {
