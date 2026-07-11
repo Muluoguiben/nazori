@@ -11,6 +11,7 @@ dist/
 # Playwright
 test-results/
 playwright-report/
+coverage/
 
 # OS files
 .DS_Store

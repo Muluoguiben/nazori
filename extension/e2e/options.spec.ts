@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { LANGUAGES } from '../src/shared/constants';
 
 test.describe('Options Page', () => {
   test.describe('Tab Navigation', () => {
@@ -100,8 +101,8 @@ test.describe('Options Page', () => {
       // Add form should appear with language inputs
       await expect(page.locator('.translations-grid')).toBeVisible();
 
-      // Should have inputs for all 12 languages
-      await expect(page.locator('.translations-grid .form-group')).toHaveCount(12);
+      // Keep the form aligned with the complete supported-language registry.
+      await expect(page.locator('.translations-grid .form-group')).toHaveCount(LANGUAGES.length);
 
       // Cancel to close
       await page.locator('.btn-secondary', { hasText: 'Cancel' }).click();
