@@ -1,5 +1,6 @@
 import { Annotation } from '@langchain/langgraph';
 import type { TranslateMode } from '../types';
+import type { OpenAICompatibleConfig } from '../providers/textGeneration';
 
 /**
  * Translation graph state definition.
@@ -15,7 +16,7 @@ export const TranslationState = Annotation.Root({
   mode: Annotation<TranslateMode>,
 
   // ── Model config ───────────────────────────────────────────────────
-  geminiApiKey: Annotation<string>,
+  openAIConfig: Annotation<OpenAICompatibleConfig | null>,
   ai: Annotation<Ai | null>, // Cloudflare Workers AI binding (fallback)
 
   // ── Intermediate ───────────────────────────────────────────────────

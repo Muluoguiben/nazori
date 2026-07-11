@@ -46,8 +46,7 @@ const fullGraph = new StateGraph(TranslationState)
 
 /**
  * Prep-only graph (detect → match → prompt → END).
- * Used by the streaming handler: runs prep via LangGraph, then streams
- * translation via Gemini native SSE for lower TTFB.
+ * Used by the streaming handler before provider execution.
  */
 const prepGraph = new StateGraph(TranslationState)
   .addNode('detectLanguage', detectLanguageNode)

@@ -12,7 +12,7 @@
 - [x] Unit tests (98 passing: extension 70 + worker 28)
 - [x] CI/CD (GitHub Actions: ci, release-extension, release-worker)
 - [x] Refactor worker to LangGraph framework (StateGraph: detect → match → prompt → translate)
-- [x] Multi-model: Gemini 2.0 Flash (primary, free) + Workers AI Llama 3.3 70B (fallback, free)
+- [x] Multi-model: OpenAI-compatible endpoint (primary) + Workers AI Llama 3.3 70B (fallback)
 - [x] Design and replace placeholder icons (indigo "N" at 16/48/128px via `scripts/generate-icons.js`)
 - [x] Dark mode across all pages (Popup, Options, Bubble — system + manual toggle)
 - [x] Right-click context menu translation (background sends to content script handler)
@@ -36,7 +36,7 @@
 ## Deploy & Verify
 
 - [x] Deploy Worker backend (`cd worker && npx wrangler login && npx wrangler deploy`)
-- [x] Set Gemini API key (`npx wrangler secret put GEMINI_API_KEY`)
+- [x] Set OpenAI-compatible provider secrets (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, and `OPENAI_MODEL`)
 - [x] Update `API_BASE_URL` in `extension/src/shared/constants.ts` with real Worker URL
 - [x] Rebuild extension (`cd extension && npm run build`)
 - [x] Load `extension/dist/` in Chrome and verify end-to-end translation flow
@@ -44,7 +44,7 @@
 - [x] Test term matching (switch to Legal/Medical/Tech domain)
 - [x] Test Popup language/domain switching
 - [x] Test Options page term CRUD and import/export
-- [x] Verify Gemini → Workers AI fallback works when Gemini quota exhausted
+- [x] Verify OpenAI-compatible → Workers AI fallback works when the primary provider is unavailable
 
 ## v1.1 - Experience Polish
 

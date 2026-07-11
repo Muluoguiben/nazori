@@ -10,7 +10,10 @@ export interface TranslateRequestBody {
 }
 
 export interface Env {
-  GEMINI_API_KEY: string;
+  OPENAI_API_KEY?: string;
+  OPENAI_BASE_URL?: string;
+  OPENAI_MODEL?: string;
+  OPENAI_REASONING_EFFORT?: string;
   CLAUDE_API_KEY?: string; // optional, kept for future use
   ENVIRONMENT: string;
   RATE_LIMIT: KVNamespace;

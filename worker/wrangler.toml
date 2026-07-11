@@ -9,5 +9,6 @@ binding = "AI"
 [vars]
 ENVIRONMENT = "production"
 
-# Gemini API key (primary): `wrangler secret put GEMINI_API_KEY`
+# OpenAI-compatible provider (primary): `wrangler secret bulk /path/to/openai.env`
+# Workers AI is the fallback and uses the `AI` binding above.
 # Claude API key (optional): `wrangler secret put CLAUDE_API_KEY`
