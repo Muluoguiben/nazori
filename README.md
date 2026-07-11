@@ -9,7 +9,7 @@ A Chrome extension for professional domain-aware translation with built-in termi
 - **4 domains** -- General, Legal, Medical, Technology -- each with preset terminology
 - **3 translation modes** -- Quick (speed), Normal (balanced), Refined (two-pass draft + review)
 - **Terminology RAG** -- built-in glossary ensures consistent translation of domain-specific terms
-- **Streaming** -- real-time SSE translation via Gemini 2.0 Flash, with Workers AI Llama 3.3 70B as fallback
+- **Streaming** -- real-time SSE translation via an OpenAI-compatible endpoint, with Workers AI Llama 3.3 70B as fallback
 - **Shadow DOM isolation** -- extension UI never conflicts with host page styles
 - **Dark mode** -- system-following or manual toggle across all pages
 - **Context menu & shortcuts** -- right-click "Translate with Nazori" + Alt+T toggle
@@ -28,7 +28,7 @@ Chrome Extension (Manifest V3)
 Cloudflare Workers (Hono + LangGraph)
   detect language → match terms → build prompt → translate
         │
-        ├─ Gemini 2.0 Flash (primary)
+        ├─ OpenAI-compatible endpoint (primary)
         └─ Workers AI Llama 3.3 70B (fallback)
 ```
 
@@ -38,7 +38,7 @@ Cloudflare Workers (Hono + LangGraph)
 |---|---|
 | Extension | React 19 + TypeScript + Vite + Shadow DOM + Zustand |
 | Backend | Cloudflare Workers + Hono + LangGraph |
-| AI (primary) | Google Gemini 2.0 Flash |
+| AI (primary) | OpenAI-compatible endpoint |
 | AI (fallback) | Cloudflare Workers AI (Llama 3.3 70B) |
 | Testing | Vitest (unit, 80% coverage) + Playwright (27 E2E tests) |
 | CI/CD | GitHub Actions |

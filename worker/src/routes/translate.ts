@@ -2,12 +2,16 @@ import { Context } from 'hono';
 import type { AppEnv, TranslateMode, TranslateRequestBody } from '../types';
 import { fullGraph, prepGraph } from '../graph';
 import {
-  streamGeminiNative,
   buildRefinePromptNode,
   buildSourceTextUserMessage,
   sanitizeTranslationOutput,
 } from '../graph/nodes';
 import type { TranslationStateType } from '../graph/state';
+import {
+  generateWithOpenAICompatible,
+  generateWithWorkersAI,
+  getOpenAICompatibleConfig,
+} from '../providers/textGeneration';
 
 const MAX_TEXT_LENGTH = 5000;
 
@@ -93,7 +97,7 @@ function validateBody(body: unknown): { valid: true; data: TranslateRequestBody 
  * Streaming translate handler.
  *
  * Runs the prep graph (detect → match → prompt) via LangGraph, then
- * streams translation via Gemini native SSE for lower TTFB.
+ * translates with the OpenAI-compatible provider and Workers AI fallback.
  */
 export async function translateHandler(c: Context<AppEnv>) {
   let body: unknown;
@@ -118,7 +122,7 @@ export async function translateHandler(c: Context<AppEnv>) {
     domain: data.domain,
     inputTerms: data.terms,
     mode: data.mode,
-    geminiApiKey: '',
+    openAIConfig: null,
     ai: null,
     detectedLang: '',
     matchedTerms: [],
@@ -172,50 +176,43 @@ export async function translateHandler(c: Context<AppEnv>) {
       };
 
       let modelUsed = 'none';
+      const openAIConfig = getOpenAICompatibleConfig(c.env);
 
       // ── Helper: stream or call a single translation pass ─────────
       async function translatePass(
         systemPrompt: string,
         inputText: string,
       ): Promise<{ text: string; model: string } | null> {
-        // Try Gemini native SSE streaming
-        if (c.env.GEMINI_API_KEY) {
+        // Primary: configured OpenAI-compatible provider (non-streaming)
+        if (openAIConfig) {
           try {
-            let fullText = '';
-            for await (const chunk of streamGeminiNative(
-              c.env.GEMINI_API_KEY,
+            const result = await generateWithOpenAICompatible(
+              openAIConfig,
               systemPrompt,
               buildSourceTextUserMessage(inputText),
-            )) {
-              emit({ type: 'text_delta', text: chunk });
-              fullText += chunk;
-            }
-            return { text: fullText, model: 'gemini-2.0-flash' };
+            );
+            const text = sanitizeTranslationOutput(inputText, result.text);
+            emit({ type: 'text_delta', text });
+            return { text, model: result.model };
           } catch (err: unknown) {
-            console.warn('Gemini streaming failed, trying Workers AI fallback:', err instanceof Error ? err.message : err);
-            emit({ type: 'text_reset' });
+            console.warn(
+              'OpenAI-compatible translation failed, trying Workers AI:',
+              err instanceof Error ? err.message : err,
+            );
           }
         }
 
-        // Fallback: Workers AI (non-streaming)
+        // Final fallback: Workers AI (non-streaming)
         if (c.env.AI) {
           try {
-            const response = await c.env.AI.run(
-              '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-              {
-                messages: [
-                  { role: 'system', content: systemPrompt },
-                  { role: 'user', content: buildSourceTextUserMessage(inputText) },
-                ],
-                max_tokens: 4096,
-              },
+            const result = await generateWithWorkersAI(
+              c.env.AI,
+              systemPrompt,
+              buildSourceTextUserMessage(inputText),
             );
-            const text = sanitizeTranslationOutput(
-              inputText,
-              (response as { response: string }).response || '',
-            );
+            const text = sanitizeTranslationOutput(inputText, result.text);
             emit({ type: 'text_delta', text });
-            return { text, model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' };
+            return { text, model: result.model };
           } catch (err: unknown) {
             const message = err instanceof Error ? err.message : 'Workers AI failed';
             emit({ type: 'error', error: message });
@@ -224,7 +221,10 @@ export async function translateHandler(c: Context<AppEnv>) {
           }
         }
 
-        emit({ type: 'error', error: 'No model available. Set GEMINI_API_KEY or enable Workers AI.' });
+        emit({
+          type: 'error',
+          error: 'No model available. Configure an OpenAI-compatible provider or Workers AI.',
+        });
         controller.close();
         return null;
       }
@@ -253,24 +253,26 @@ export async function translateHandler(c: Context<AppEnv>) {
 
         let refined: { text: string; model: string } | null = null;
 
-        if (c.env.GEMINI_API_KEY) {
+        if (openAIConfig) {
+          if (refineStarted) {
+            emit({ type: 'text_reset' });
+          }
+
           try {
-            let fullText = '';
-            for await (const chunk of streamGeminiNative(
-              c.env.GEMINI_API_KEY,
+            const result = await generateWithOpenAICompatible(
+              openAIConfig,
               REFINE_SYSTEM,
               refineState.refinePrompt!,
-            )) {
-              startRefine();
-              emit({ type: 'text_delta', text: chunk });
-              fullText += chunk;
-            }
+            );
 
-            if (fullText) {
-              refined = { text: fullText, model: 'gemini-2.0-flash' };
-            }
+            startRefine();
+            emit({ type: 'text_delta', text: result.text });
+            refined = { text: result.text, model: result.model };
           } catch (err: unknown) {
-            console.warn('Gemini refine streaming failed, trying Workers AI fallback:', err instanceof Error ? err.message : err);
+            console.warn(
+              'OpenAI-compatible refine failed, trying Workers AI:',
+              err instanceof Error ? err.message : err,
+            );
           }
         }
 
@@ -280,22 +282,17 @@ export async function translateHandler(c: Context<AppEnv>) {
           }
 
           try {
-            const response = await c.env.AI.run(
-              '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-              {
-                messages: [
-                  { role: 'system', content: REFINE_SYSTEM },
-                  { role: 'user', content: refineState.refinePrompt! },
-                ],
-                max_tokens: 4096,
-              },
+            const result = await generateWithWorkersAI(
+              c.env.AI,
+              REFINE_SYSTEM,
+              refineState.refinePrompt!,
             );
-            const text = (response as { response: string }).response || '';
+            const text = result.text;
 
             if (text) {
               startRefine();
               emit({ type: 'text_delta', text });
-              refined = { text, model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' };
+              refined = { text, model: result.model };
             }
           } catch (err: unknown) {
             console.warn('Workers AI refine fallback failed, keeping draft translation:', err instanceof Error ? err.message : err);
@@ -359,7 +356,7 @@ export async function translateFullHandler(c: Context<AppEnv>) {
     domain: data.domain,
     inputTerms: data.terms,
     mode: data.mode,
-    geminiApiKey: '',
+    openAIConfig: null,
     ai: null,
     detectedLang: '',
     matchedTerms: [],
@@ -392,7 +389,7 @@ export async function translateFullHandler(c: Context<AppEnv>) {
     domain: data.domain,
     inputTerms: data.terms,
     mode: data.mode,
-    geminiApiKey: c.env.GEMINI_API_KEY || '',
+    openAIConfig: getOpenAICompatibleConfig(c.env),
     ai: c.env.AI || null,
     detectedLang: '',
     matchedTerms: [],

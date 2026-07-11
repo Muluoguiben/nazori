@@ -1,6 +1,10 @@
 import { Context } from 'hono';
 import type { AppEnv } from '../types';
-import { streamGeminiNative } from '../graph/nodes';
+import {
+  generateWithOpenAICompatible,
+  generateWithWorkersAI,
+  getOpenAICompatibleConfig,
+} from '../providers/textGeneration';
 
 const MAX_TEXT_LENGTH = 5000;
 
@@ -89,32 +93,27 @@ export async function explainHandler(c: Context<AppEnv>) {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(d)}\n\n`));
       };
 
-      // Try Gemini
-      if (c.env.GEMINI_API_KEY) {
+      const openAIConfig = getOpenAICompatibleConfig(c.env);
+      if (openAIConfig) {
         try {
-          for await (const chunk of streamGeminiNative(c.env.GEMINI_API_KEY, system, user)) {
-            emit({ type: 'text_delta', text: chunk });
-          }
+          const response = await generateWithOpenAICompatible(openAIConfig, system, user);
+          emit({ type: 'text_delta', text: response.text });
           emit({ type: 'message_stop' });
           controller.close();
           return;
         } catch (err: unknown) {
-          console.warn('Gemini explain failed, trying Workers AI:', err instanceof Error ? err.message : err);
+          console.warn(
+            'OpenAI-compatible explain failed, trying Workers AI:',
+            err instanceof Error ? err.message : err,
+          );
         }
       }
 
-      // Fallback: Workers AI
+      // Final fallback: Workers AI
       if (c.env.AI) {
         try {
-          const response = await c.env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
-            messages: [
-              { role: 'system', content: system },
-              { role: 'user', content: user },
-            ],
-            max_tokens: 4096,
-          });
-          const text = (response as { response: string }).response || '';
-          emit({ type: 'text_delta', text });
+          const response = await generateWithWorkersAI(c.env.AI, system, user);
+          emit({ type: 'text_delta', text: response.text });
           emit({ type: 'message_stop' });
           controller.close();
           return;

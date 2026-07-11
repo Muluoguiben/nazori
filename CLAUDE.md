@@ -4,7 +4,7 @@
 
 Nazori is a Chrome extension for domain-aware translation with built-in terminology management (RAG). Users select text on any webpage and receive instant translations with consistent terminology across 12 languages and 4 professional domains (General, Legal, Medical, Technology).
 
-**Architecture**: Chrome Extension (Manifest V3 + React + Vite) communicates with a Cloudflare Workers backend (Hono + LangGraph) that orchestrates AI translation via Google Gemini 2.0 Flash (primary) with Cloudflare Workers AI as fallback.
+**Architecture**: Chrome Extension (Manifest V3 + React + Vite) communicates with a Cloudflare Workers backend (Hono + LangGraph) that orchestrates AI translation via an OpenAI-compatible endpoint (primary) with Cloudflare Workers AI as fallback.
 
 ## Repository Structure
 
@@ -103,7 +103,7 @@ Always run `tsc --noEmit` and `npm test` in both directories before pushing.
 ### Architecture Patterns
 
 - **Extension messaging**: Chrome extension message passing between content script, service worker, popup, and options page. All messages follow the `Message<T>` interface with `type`, `payload`, `requestId`, `timestamp`.
-- **Worker pipeline**: LangGraph StateGraph with sequential nodes: detect language -> match terms -> build prompt -> translate (Gemini primary, Workers AI fallback).
+- **Worker pipeline**: LangGraph StateGraph with sequential nodes: detect language -> match terms -> build prompt -> translate (OpenAI-compatible primary, Workers AI fallback).
 - **State management**: Zustand in the extension for lightweight client state.
 - **Shadow DOM**: Content script UI is isolated in a Shadow DOM to prevent style conflicts with host pages.
 - **Middleware chain**: Hono middleware for CORS, auth (API key), and rate limiting.
@@ -145,7 +145,7 @@ Always run `tsc --noEmit` and `npm test` in both directories before pushing.
 
 - The two packages (extension, worker) are independent — each has its own `package.json`, `tsconfig.json`, and `node_modules`. Always `npm ci` in both.
 - The `API_BASE_URL` in `extension/src/shared/constants.ts` must be updated with the actual Cloudflare Workers subdomain before deployment.
-- Gemini API key is set as a Cloudflare secret: `npx wrangler secret put GEMINI_API_KEY`
+- OpenAI-compatible provider settings are stored as Cloudflare secrets (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, and `OPENAI_MODEL`).
 - Extension outputs to `extension/dist/` — load as unpacked extension in Chrome for development.
 - The build uses a two-pass Vite process: first pass builds background/popup/options as ES modules, second pass (`BUILD_TARGET=content`) builds the content script as IIFE to avoid `import` statements that fail in some Chrome environments.
 - Node.js 20 is used in CI.
